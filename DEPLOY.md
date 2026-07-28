@@ -21,12 +21,12 @@ Vercel is not an option because:
 
 ## 💰 Cost Reality Check
 
-| Service | Free tier? | Est. cost |
-|---------|-----------|-----------|
-| Supabase (PostgreSQL) | Yes — 500MB, 2 projects | $0 |
-| Fly.io — main app (1GB RAM) | Partially — 3x 256MB free | ~$5.70/mo for 1GB |
-| Fly.io — printer (auto-scales to 0) | Included in allowance | ~$0 (only runs on demand) |
-| Domain curriculos.ia.br | Already owned | $0 |
+| Service                             | Free tier?                | Est. cost                 |
+| ----------------------------------- | ------------------------- | ------------------------- |
+| Supabase (PostgreSQL)               | Yes — 500MB, 2 projects   | $0                        |
+| Fly.io — main app (1GB RAM)         | Partially — 3x 256MB free | ~$5.70/mo for 1GB         |
+| Fly.io — printer (auto-scales to 0) | Included in allowance     | ~$0 (only runs on demand) |
+| Domain curriculos.ia.br             | Already owned             | $0                        |
 
 > **If you want $0:** Change the main app to 256MB RAM and set `FLAG_DISABLE_IMAGE_PROCESSING=true`.
 > The printer uses 1GB but auto-stops to 0 (no cost when idle).
@@ -66,13 +66,17 @@ Once created:
 6. Go to **Project Settings → Database**
 7. Find **Connection string → URI** section
 8. Copy the **"Transaction pooler"** connection string (port 6543) — looks like:
+
    ```
    postgresql://postgres.XXXX:[YOUR-PASSWORD]@aws-0-sa-east-1.pooler.supabase.com:6543/postgres
    ```
+
    Add `?sslmode=verify-full` to the end:
+
    ```
    postgresql://postgres.XXXX:[YOUR-PASSWORD]@aws-0-sa-east-1.pooler.supabase.com:6543/postgres?sslmode=verify-full
    ```
+
    **Save this — it's your DATABASE_URL.**
 
 9. Also copy the **"Session pooler"** or **Direct** connection (port 5432) for running migrations:
@@ -148,6 +152,7 @@ fly status --app curriculosia-printer
 The printer URL will be: `wss://curriculosia-printer.fly.dev`
 
 Your full `PRINTER_ENDPOINT` value is:
+
 ```
 wss://curriculosia-printer.fly.dev?token=YOUR_PRINTER_TOKEN
 ```
@@ -197,31 +202,37 @@ If it already exists, continue.
 Run these commands one by one. Replace each `YOUR_*` placeholder with the actual value.
 
 Replace `YOUR_AUTH_SECRET` with the value from Step 2:
+
 ```bash
 fly secrets set AUTH_SECRET=YOUR_AUTH_SECRET --app curriculosia
 ```
 
 Replace `YOUR_DATABASE_URL` with the Transaction pooler URL from Step 1:
+
 ```bash
 fly secrets set DATABASE_URL="YOUR_DATABASE_URL" --app curriculosia
 ```
 
 Replace `YOUR_PRINTER_TOKEN` with the value from Step 3:
+
 ```bash
 fly secrets set PRINTER_ENDPOINT="wss://curriculosia-printer.fly.dev?token=YOUR_PRINTER_TOKEN" --app curriculosia
 ```
 
 Set the internal printer app URL (Fly.io private network — no change needed):
+
 ```bash
 fly secrets set PRINTER_APP_URL="http://curriculosia.internal:3000" --app curriculosia
 ```
 
 Set the public app URL (update after you connect the custom domain in Step 9):
+
 ```bash
 fly secrets set APP_URL="https://curriculosia.fly.dev" --app curriculosia
 ```
 
 Set timezone:
+
 ```bash
 fly secrets set TZ="America/Sao_Paulo" --app curriculosia
 ```
@@ -295,8 +306,9 @@ curl https://curriculosia.fly.dev/api/health
 ```
 
 You should see a JSON response like:
+
 ```json
-{"status":"ok","database":"ok","printer":"ok"}
+{ "status": "ok", "database": "ok", "printer": "ok" }
 ```
 
 If `"printer"` says `"error"`, wait 30 seconds and retry — the printer auto-starts on first request.
@@ -336,9 +348,9 @@ Copy those values.
 1. Go to **https://registro.br** → log in → your domains → `ia.br` zone or `curriculos.ia.br`
 2. Add/update these DNS records:
 
-| Type | Name | Value | TTL |
-|------|------|-------|-----|
-| CNAME | `curriculos` | `[value from fly certs command]` | 3600 |
+| Type  | Name             | Value                            | TTL  |
+| ----- | ---------------- | -------------------------------- | ---- |
+| CNAME | `curriculos`     | `[value from fly certs command]` | 3600 |
 | CNAME | `www.curriculos` | `[value from fly certs command]` | 3600 |
 
 > **Note:** `.ia.br` is a second-level domain. If you own `curriculos.ia.br` directly (not `ia.br`), you'll add the CNAME/A record in the registrar's DNS panel for `curriculos.ia.br`. The root domain `curriculos.ia.br` may need an A record instead of CNAME — Fly.io will tell you which.
@@ -406,31 +418,33 @@ fly machine restart --app curriculosia
 
 ## Summary of All Env Vars
 
-| Variable | Required | Where to get it |
-|----------|----------|-----------------|
-| `TZ` | Yes | Set to `America/Sao_Paulo` |
-| `APP_URL` | Yes | Your domain or `https://curriculosia.fly.dev` |
-| `DATABASE_URL` | Yes | Supabase Transaction pooler URL (Step 1) |
-| `AUTH_SECRET` | Yes | `openssl rand -hex 32` (Step 2) |
-| `PRINTER_ENDPOINT` | Yes | `wss://curriculosia-printer.fly.dev?token=TOKEN` (Step 4) |
-| `PRINTER_APP_URL` | Yes | `http://curriculosia.internal:3000` |
-| `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` | No | Only needed for AI features |
-| `SMTP_*` | No | Emails log to console without this |
-| `S3_*` | No | Files stored at `/data` on the volume without this |
-| `GOOGLE_CLIENT_ID/SECRET` | No | Google OAuth (social login) |
-| `GITHUB_CLIENT_ID/SECRET` | No | GitHub OAuth (social login) |
+| Variable                                | Required | Where to get it                                           |
+| --------------------------------------- | -------- | --------------------------------------------------------- |
+| `TZ`                                    | Yes      | Set to `America/Sao_Paulo`                                |
+| `APP_URL`                               | Yes      | Your domain or `https://curriculosia.fly.dev`             |
+| `DATABASE_URL`                          | Yes      | Supabase Transaction pooler URL (Step 1)                  |
+| `AUTH_SECRET`                           | Yes      | `openssl rand -hex 32` (Step 2)                           |
+| `PRINTER_ENDPOINT`                      | Yes      | `wss://curriculosia-printer.fly.dev?token=TOKEN` (Step 4) |
+| `PRINTER_APP_URL`                       | Yes      | `http://curriculosia.internal:3000`                       |
+| `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` | No       | Only needed for AI features                               |
+| `SMTP_*`                                | No       | Emails log to console without this                        |
+| `S3_*`                                  | No       | Files stored at `/data` on the volume without this        |
+| `GOOGLE_CLIENT_ID/SECRET`               | No       | Google OAuth (social login)                               |
+| `GITHUB_CLIENT_ID/SECRET`               | No       | GitHub OAuth (social login)                               |
 
 ---
 
 ## What Claude Code Can Do Automatically vs. What You Must Do
 
 ### Claude Code can do this automatically — just ask:
+
 - Add `[[mounts]]` block to `fly.toml` (Step 5b — already done if following this guide)
 - Change the main app region from `iad` to `gru` in `fly.toml`
 - Lower the main app to 512MB or 256MB RAM in `fly.toml` to fit the free tier
 - Add `FLAG_DISABLE_IMAGE_PROCESSING=true` to reduce memory usage
 
 ### You must do these manually:
+
 - Create the Supabase project and copy the database URL
 - Generate AUTH_SECRET and PRINTER_TOKEN (two `openssl` commands)
 - Run `fly secrets set` commands (secrets go directly to Fly — never into files)
