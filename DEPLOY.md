@@ -2,7 +2,7 @@
 
 **Target stack:** Fly.io (main app + printer) + Supabase (PostgreSQL)
 **Estimated time:** 15–25 minutes
-**Last reviewed:** 2026-04-08
+**Last reviewed:** 2026-07-28
 
 ---
 
@@ -21,16 +21,20 @@ Vercel is not an option because:
 
 ## 💰 Cost Reality Check
 
-| Service                             | Free tier?                | Est. cost                 |
-| ----------------------------------- | ------------------------- | ------------------------- |
-| Supabase (PostgreSQL)               | Yes — 500MB, 2 projects   | $0                        |
-| Fly.io — main app (1GB RAM)         | Partially — 3x 256MB free | ~$5.70/mo for 1GB         |
-| Fly.io — printer (auto-scales to 0) | Included in allowance     | ~$0 (only runs on demand) |
-| Domain curriculos.ia.br             | Already owned             | $0                        |
+| Service                             | Free tier?                         | Cost model                         |
+| ----------------------------------- | ---------------------------------- | ---------------------------------- |
+| Supabase (PostgreSQL)               | Free plan available                | Check current project limits       |
+| Fly.io — main app (1GB RAM)         | No free tier for new organisations | Pay as you go                      |
+| Fly.io — printer (auto-scales to 0) | No free tier for new organisations | Pay as you go; auto-stop saves CPU |
+| Domain curriculos.ia.br             | Already owned                      | Existing domain cost               |
 
-> **If you want $0:** Change the main app to 256MB RAM and set `FLAG_DISABLE_IMAGE_PROCESSING=true`.
-> The printer uses 1GB but auto-stops to 0 (no cost when idle).
-> Fly.io free tier includes 3 × shared-cpu-1x 256MB VMs — your two services likely fit.
+New Fly.io organisations require a payment card and use pay-as-you-go pricing.
+Legacy free allowances apply only to eligible organisations that retained a
+discontinued plan. Reducing RAM and enabling auto-stop lowers usage, but does
+not guarantee a $0 bill because stopped Machines retain billable root
+filesystems and volumes remain billable. Check the current
+[Fly.io pricing documentation](https://fly.io/docs/about/pricing/) and calculator
+before deploying.
 
 ---
 
@@ -258,7 +262,36 @@ free users):
 fly secrets set OPENROUTER_API_KEY="sk-or-..." FLAG_AI_MODE="managed" --app curriculosia
 ```
 
-### 6d. Deploy
+### 6d. Optional: Stripe billing
+
+Billing is disabled by default. Enabling it is a separate live commercial
+operation: create and review the Stripe products, prices, webhook and Customer
+Portal before setting these secrets:
+
+```bash
+fly secrets set \
+  BILLING_ENABLED="true" \
+  STRIPE_SECRET_KEY="sk_live_..." \
+  STRIPE_WEBHOOK_SECRET="whsec_..." \
+  STRIPE_PRICE_ID_PREMIUM_MONTHLY="price_..." \
+  STRIPE_PRICE_ID_PREMIUM_ANNUAL="price_..." \
+  STRIPE_PRICE_ID_EXPORT_UNLOCK="price_..." \
+  --app curriculosia
+```
+
+When `BILLING_ENABLED=true`, all five `STRIPE_*` values above are required and
+production refuses to start if any is missing. Configure the Stripe webhook as
+`https://<app-host>/api/webhooks/stripe` for:
+
+- `checkout.session.completed`
+- `customer.subscription.created`, `.updated` and `.deleted`
+- `invoice.payment_succeeded` and `invoice.payment_failed`
+
+Enable and configure the Stripe Customer Portal under **Settings → Billing →
+Customer Portal**. Do not enable live billing without separate manual approval
+of the catalogue, prices, webhook and return flow.
+
+### 6e. Deploy
 
 ```bash
 fly deploy --app curriculosia
@@ -410,26 +443,34 @@ fly machine restart --app curriculosia
 
 ---
 
-## Summary of All Env Vars
+## Deployment Env Vars Covered by This Guide
 
-| Variable                   | Required | Where to get it                                               |
-| -------------------------- | -------- | ------------------------------------------------------------- |
-| `TZ`                       | Yes      | Set to `America/Sao_Paulo`                                    |
-| `APP_URL`                  | Yes      | Your domain or `https://curriculosia.fly.dev`                 |
-| `DATABASE_URL`             | Yes      | Supabase Transaction pooler URL (Step 1)                      |
-| `AUTH_SECRET`              | Yes      | `openssl rand -hex 32` (Step 2)                               |
-| `PRINTER_ENDPOINT`         | Yes      | `wss://curriculosia-printer.fly.dev?token=TOKEN` (Step 4)     |
-| `PRINTER_APP_URL`          | Yes      | `http://curriculosia.internal:3000`                           |
-| `EMAIL_TRANSPORT`          | Yes\*    | Set to `console` when SMTP is intentionally deferred          |
-| `SMTP_HOST/USER/PASS/FROM` | Yes\*    | Required instead of console transport for real email delivery |
-| `FLAG_AI_MODE`             | No       | `byo` (default), `managed`, or `both`                         |
-| `OPENROUTER_API_KEY`       | No       | Required when `FLAG_AI_MODE` is `managed` or `both`           |
-| `S3_*`                     | No       | Files stored at `/app/data` on the volume without this        |
-| `GOOGLE_CLIENT_ID/SECRET`  | No       | Google OAuth (social login)                                   |
-| `GITHUB_CLIENT_ID/SECRET`  | No       | GitHub OAuth (social login)                                   |
+| Variable                          | Required | Where to get it                                               |
+| --------------------------------- | -------- | ------------------------------------------------------------- |
+| `TZ`                              | Yes      | Set to `America/Sao_Paulo`                                    |
+| `APP_URL`                         | Yes      | Your domain or `https://curriculosia.fly.dev`                 |
+| `DATABASE_URL`                    | Yes      | Supabase Transaction pooler URL (Step 1)                      |
+| `AUTH_SECRET`                     | Yes      | `openssl rand -hex 32` (Step 2)                               |
+| `PRINTER_ENDPOINT`                | Yes      | `wss://curriculosia-printer.fly.dev?token=TOKEN` (Step 4)     |
+| `PRINTER_APP_URL`                 | Yes      | `http://curriculosia.internal:3000`                           |
+| `EMAIL_TRANSPORT`                 | Yes\*    | Set to `console` when SMTP is intentionally deferred          |
+| `SMTP_HOST/USER/PASS/FROM`        | Yes\*    | Required instead of console transport for real email delivery |
+| `FLAG_AI_MODE`                    | No       | `byo` (default), `managed`, or `both`                         |
+| `OPENROUTER_API_KEY`              | No       | Required when `FLAG_AI_MODE` is `managed` or `both`           |
+| `BILLING_ENABLED`                 | No       | `false` by default; requires all five Stripe values when true |
+| `STRIPE_SECRET_KEY`               | No\*     | Stripe secret key                                             |
+| `STRIPE_WEBHOOK_SECRET`           | No\*     | Stripe webhook signing secret                                 |
+| `STRIPE_PRICE_ID_PREMIUM_MONTHLY` | No\*     | Monthly Premium Price ID                                      |
+| `STRIPE_PRICE_ID_PREMIUM_ANNUAL`  | No\*     | Annual Premium Price ID                                       |
+| `STRIPE_PRICE_ID_EXPORT_UNLOCK`   | No\*     | One-time Export Pass Price ID                                 |
+| `STRIPE_PORTAL_RETURN_URL`        | No       | Optional Customer Portal return URL                           |
+| `S3_*`                            | No       | Files stored at `/app/data` on the volume without this        |
+| `GOOGLE_CLIENT_ID/SECRET`         | No       | Google OAuth (social login)                                   |
+| `GITHUB_CLIENT_ID/SECRET`         | No       | GitHub OAuth (social login)                                   |
 
 `*` Production requires either complete SMTP settings or
-`EMAIL_TRANSPORT="console"`.
+`EMAIL_TRANSPORT="console"`. All five Stripe values marked `No*` become required
+together when `BILLING_ENABLED=true`.
 
 ---
 
@@ -439,7 +480,7 @@ fly machine restart --app curriculosia
 
 - Add `[[mounts]]` block to `fly.toml` (Step 5b — already done if following this guide)
 - Change the main app region from `iad` to `gru` in `fly.toml`
-- Lower the main app to 512MB or 256MB RAM in `fly.toml` to fit the free tier
+- Lower the main app to 512MB or 256MB RAM in `fly.toml` to reduce usage cost
 - Add `FLAG_DISABLE_IMAGE_PROCESSING=true` to reduce memory usage
 
 ### You must do these manually:
