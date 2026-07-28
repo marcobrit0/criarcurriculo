@@ -1,3 +1,10 @@
+# Archived Currículos IA Project Brief
+
+> Historical planning document only. This brief describes an earlier Next.js,
+> local-storage MVP and is not authoritative for the current application. Read
+> [`AGENTS.md`](../AGENTS.md) for the current TanStack Start architecture,
+> persistence model, repository structure, and development commands.
+
 Currículos IA — Project Brief
 
 🎯 Product Description

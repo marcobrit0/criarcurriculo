@@ -237,17 +237,25 @@ Set timezone:
 fly secrets set TZ="America/Sao_Paulo" --app curriculosia
 ```
 
-### 6c. Optional: AI features
-
-The app works without AI keys — AI resume suggestions will just be unavailable.
-To enable AI, set at least one:
+For an initial deployment without SMTP, explicitly opt in to console-logged
+emails. Production otherwise refuses to start when the SMTP configuration is
+incomplete:
 
 ```bash
-# Option A — OpenAI
-fly secrets set OPENAI_API_KEY="sk-..." --app curriculosia
+fly secrets set EMAIL_TRANSPORT="console" --app curriculosia
+```
 
-# Option B — Anthropic
-fly secrets set ANTHROPIC_API_KEY="sk-ant-..." --app curriculosia
+### 6c. Optional: AI features
+
+The default `FLAG_AI_MODE="byo"` requires each user to supply their own provider
+credentials. No server AI key is needed in that mode.
+
+To provide managed AI through OpenRouter, set the server key and choose
+`managed` (Premium users only) or `both` (managed for Premium users, BYO for
+free users):
+
+```bash
+fly secrets set OPENROUTER_API_KEY="sk-or-..." FLAG_AI_MODE="managed" --app curriculosia
 ```
 
 ### 6d. Deploy
@@ -260,40 +268,18 @@ This builds the Docker image and deploys it. Takes ~3–5 minutes.
 
 ---
 
-## Step 7 — Run Database Migrations
+## Step 7 — Verify Database Migrations
 
-After the first deploy, run the database migrations to create all tables.
-
-```bash
-fly ssh console --app curriculosia
-```
-
-Inside the SSH session:
+The app runs Drizzle migrations during startup and fails the deployment if a
+migration fails. After the first deploy, inspect the logs:
 
 ```bash
-cd /app
-node -e "
-const { migrate } = await import('./node_modules/drizzle-orm/node-postgres/migrator.js');
-// runs via the app's own migration setup
-" 2>/dev/null || pnpm db:migrate
+fly logs --app curriculosia
 ```
 
-> **If the above doesn't work**, run migrations locally against Supabase directly.
-> Use the **direct connection** URL from Step 1 (port 5432):
->
-> ```bash
-> # In a new terminal on your local machine:
-> cd /Users/marco/Products/repos/curriculosia
-> DATABASE_URL="YOUR_MIGRATION_DATABASE_URL" pnpm db:push
-> ```
->
-> You need Node 24 and pnpm installed locally for this.
-
-Exit the SSH session:
-
-```bash
-exit
-```
+Confirm the logs contain `Database migrations completed`, then verify the
+Drizzle migrations table exists in the Supabase database. Do not run a separate
+schema push against production.
 
 ---
 
@@ -305,13 +291,21 @@ exit
 curl https://curriculosia.fly.dev/api/health
 ```
 
-You should see a JSON response like:
+The endpoint returns HTTP 200 only when every dependency is healthy. Its
+response has nested check objects:
 
 ```json
-{ "status": "ok", "database": "ok", "printer": "ok" }
+{
+  "service": "curriculosia",
+  "status": "healthy",
+  "database": { "status": "healthy", "latencyMs": 12 },
+  "printer": { "status": "healthy", "latencyMs": 34 },
+  "storage": { "status": "healthy", "latencyMs": 8 }
+}
 ```
 
-If `"printer"` says `"error"`, wait 30 seconds and retry — the printer auto-starts on first request.
+If the endpoint returns HTTP 503 or `printer.status` is `"unhealthy"`, wait 30
+seconds and retry — the printer auto-starts on first request.
 
 ### 8b. Open the app
 
@@ -418,19 +412,24 @@ fly machine restart --app curriculosia
 
 ## Summary of All Env Vars
 
-| Variable                                | Required | Where to get it                                           |
-| --------------------------------------- | -------- | --------------------------------------------------------- |
-| `TZ`                                    | Yes      | Set to `America/Sao_Paulo`                                |
-| `APP_URL`                               | Yes      | Your domain or `https://curriculosia.fly.dev`             |
-| `DATABASE_URL`                          | Yes      | Supabase Transaction pooler URL (Step 1)                  |
-| `AUTH_SECRET`                           | Yes      | `openssl rand -hex 32` (Step 2)                           |
-| `PRINTER_ENDPOINT`                      | Yes      | `wss://curriculosia-printer.fly.dev?token=TOKEN` (Step 4) |
-| `PRINTER_APP_URL`                       | Yes      | `http://curriculosia.internal:3000`                       |
-| `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` | No       | Only needed for AI features                               |
-| `SMTP_*`                                | No       | Emails log to console without this                        |
-| `S3_*`                                  | No       | Files stored at `/data` on the volume without this        |
-| `GOOGLE_CLIENT_ID/SECRET`               | No       | Google OAuth (social login)                               |
-| `GITHUB_CLIENT_ID/SECRET`               | No       | GitHub OAuth (social login)                               |
+| Variable                   | Required | Where to get it                                               |
+| -------------------------- | -------- | ------------------------------------------------------------- |
+| `TZ`                       | Yes      | Set to `America/Sao_Paulo`                                    |
+| `APP_URL`                  | Yes      | Your domain or `https://curriculosia.fly.dev`                 |
+| `DATABASE_URL`             | Yes      | Supabase Transaction pooler URL (Step 1)                      |
+| `AUTH_SECRET`              | Yes      | `openssl rand -hex 32` (Step 2)                               |
+| `PRINTER_ENDPOINT`         | Yes      | `wss://curriculosia-printer.fly.dev?token=TOKEN` (Step 4)     |
+| `PRINTER_APP_URL`          | Yes      | `http://curriculosia.internal:3000`                           |
+| `EMAIL_TRANSPORT`          | Yes\*    | Set to `console` when SMTP is intentionally deferred          |
+| `SMTP_HOST/USER/PASS/FROM` | Yes\*    | Required instead of console transport for real email delivery |
+| `FLAG_AI_MODE`             | No       | `byo` (default), `managed`, or `both`                         |
+| `OPENROUTER_API_KEY`       | No       | Required when `FLAG_AI_MODE` is `managed` or `both`           |
+| `S3_*`                     | No       | Files stored at `/data` on the volume without this            |
+| `GOOGLE_CLIENT_ID/SECRET`  | No       | Google OAuth (social login)                                   |
+| `GITHUB_CLIENT_ID/SECRET`  | No       | GitHub OAuth (social login)                                   |
+
+`*` Production requires either complete SMTP settings or
+`EMAIL_TRANSPORT="console"`.
 
 ---
 
