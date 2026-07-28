@@ -182,7 +182,7 @@ Open `fly.toml` and add these lines at the end of the file:
 ```toml
 [[mounts]]
   source = "curriculosia_data"
-  destination = "/data"
+  destination = "/app/data"
 ```
 
 ---
@@ -424,7 +424,7 @@ fly machine restart --app curriculosia
 | `SMTP_HOST/USER/PASS/FROM` | Yes\*    | Required instead of console transport for real email delivery |
 | `FLAG_AI_MODE`             | No       | `byo` (default), `managed`, or `both`                         |
 | `OPENROUTER_API_KEY`       | No       | Required when `FLAG_AI_MODE` is `managed` or `both`           |
-| `S3_*`                     | No       | Files stored at `/data` on the volume without this            |
+| `S3_*`                     | No       | Files stored at `/app/data` on the volume without this        |
 | `GOOGLE_CLIENT_ID/SECRET`  | No       | Google OAuth (social login)                                   |
 | `GITHUB_CLIENT_ID/SECRET`  | No       | GitHub OAuth (social login)                                   |
 
