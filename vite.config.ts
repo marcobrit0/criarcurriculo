@@ -10,6 +10,7 @@ import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vite-plus";
 
 const isVitest = Boolean(process.env.VITEST);
+const shouldGenerateSourceMaps = process.env.BUILD_SOURCEMAP === "true";
 
 const plugins: PluginOption[] = [tanstackStart({ router: { semicolons: true, quoteStyle: "double" } }), viteReact()];
 
@@ -171,7 +172,7 @@ const config = defineConfig({
   },
 
   build: {
-    sourcemap: true,
+    sourcemap: shouldGenerateSourceMaps,
     chunkSizeWarningLimit: 10 * 1024, // 10mb
   },
 
